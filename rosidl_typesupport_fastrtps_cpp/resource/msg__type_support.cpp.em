@@ -98,7 +98,7 @@ cdr_serialize(
 @[  if isinstance(member.type, AbstractNestedType)]@
   {
 @[    if isinstance(member.type, Array)]@
-@[      if not isinstance(member.type.value_type, (NamespacedType, AbstractWString))]@
+@[      if not (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar')]@
     cdr << ros_message.@(member.name);
 @[      else]@
 @[        if isinstance(member.type.value_type, AbstractWString)]@
@@ -109,6 +109,8 @@ cdr_serialize(
       @('::'.join(member.type.value_type.namespaces))::typesupport_fastrtps_cpp::cdr_serialize(
         ros_message.@(member.name)[i],
         cdr);
+@[        elif isinstance(member.type.value_type, BasicType)]@
+      cdr << static_cast<wchar_t>(ros_message.@(member.name)[i]);
 @[        else]@
       rosidl_typesupport_fastrtps_cpp::u16string_to_wstring(ros_message.@(member.name)[i], wstr);
       cdr << wstr;
@@ -116,7 +118,7 @@ cdr_serialize(
     }
 @[      end if]@
 @[    else]@
-@[      if isinstance(member.type, BoundedSequence) or isinstance(member.type.value_type, (NamespacedType, AbstractWString))]@
+@[      if isinstance(member.type, BoundedSequence) or (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar')]@
     size_t size = ros_message.@(member.name).size();
 @[        if isinstance(member.type, BoundedSequence)]@
     if (size > @(member.type.maximum_size)) {
@@ -124,7 +126,7 @@ cdr_serialize(
     }
 @[        end if]@
 @[      end if]@
-@[      if not isinstance(member.type.value_type, (NamespacedType, AbstractWString)) and not isinstance(member.type, BoundedSequence)]@
+@[      if not (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar') and not isinstance(member.type, BoundedSequence)]@
     cdr << ros_message.@(member.name);
 @[      else]@
     cdr << static_cast<uint32_t>(size);
@@ -188,7 +190,7 @@ cdr_deserialize(
 @[  if isinstance(member.type, AbstractNestedType)]@
   {
 @[    if isinstance(member.type, Array)]@
-@[      if not isinstance(member.type.value_type, (NamespacedType, AbstractWString))]@
+@[      if not (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar')]@
     cdr >> ros_message.@(member.name);
 @[      else]@
 @[        if isinstance(member.type.value_type, AbstractWString)]@
@@ -199,6 +201,10 @@ cdr_deserialize(
       @('::'.join(member.type.value_type.namespaces))::typesupport_fastrtps_cpp::cdr_deserialize(
         cdr,
         ros_message.@(member.name)[i]);
+@[        elif isinstance(member.type.value_type, BasicType)]@
+      wchar_t tmp;
+      cdr >> tmp;
+      ros_message.@(member.name)[i] = static_cast<char16_t>(tmp);
 @[        else]@
       cdr >> wstr;
       bool succeeded = rosidl_typesupport_fastrtps_cpp::wstring_to_u16string(wstr, ros_message.@(member.name)[i]);
@@ -210,7 +216,7 @@ cdr_deserialize(
     }
 @[      end if]@
 @[    else]@
-@[      if not isinstance(member.type.value_type, (NamespacedType, AbstractWString)) and not isinstance(member.type, BoundedSequence)]@
+@[      if not (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar') and not isinstance(member.type, BoundedSequence)]@
     cdr >> ros_message.@(member.name);
 @[      else]@
     uint32_t cdrSize;
