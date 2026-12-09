@@ -268,8 +268,7 @@ def generate_member_for_cdr_serialize(member, suffix):
       strlist.append('  }')
     elif isinstance(member.type.value_type, BasicType) and member.type.value_type.typename == 'wchar':
       strlist.append('  for (size_t i = 0; i < size; ++i) {')
-      strlist.append('    cdr_serialize%s_%s(' % (suffix, ('__'.join(member.type.value_type.namespaced_name()))))
-      strlist.append('      static_cast<wchar_t *>(&array_ptr[i]), cdr);')
+      strlist.append('    cdr << static_cast<wchar_t>(array_ptr[i]);')
       strlist.append('  }')
     elif isinstance(member.type.value_type, BasicType):
       strlist.append('  cdr.serialize_array(array_ptr, size);')
