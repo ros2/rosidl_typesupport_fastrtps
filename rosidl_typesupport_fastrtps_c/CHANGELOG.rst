@@ -2,8 +2,8 @@
 Changelog for package rosidl_typesupport_fastrtps_c
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.9.8 (2026-12-10)
+------------------
 * Fix arrays and sequences of wchar (backport `#178 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/178>`_) (`#179 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/179>`_)
   The C generator crashed or did not compile for these fields, and the C++
   generator passed fixed arrays and unbounded sequences of char16_t to Fast
