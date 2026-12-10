@@ -2,8 +2,8 @@
 Changelog for package rosidl_typesupport_fastrtps_c
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.10.3 (2026-12-09)
+-------------------
 * Fix arrays and sequences of wchar (`#178 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/178>`_)
   The C generator crashed calling namespaced_name() on a BasicType. The C++
   generator passed fixed arrays and unbounded sequences of char16_t to Fast
