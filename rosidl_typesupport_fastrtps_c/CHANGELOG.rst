@@ -2,6 +2,16 @@
 Changelog for package rosidl_typesupport_fastrtps_c
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Fix arrays and sequences of wchar (backport `#178 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/178>`_) (`#179 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/179>`_)
+  The C generator crashed or did not compile for these fields, and the C++
+  generator passed fixed arrays and unbounded sequences of char16_t to Fast
+  CDR, which has no serialization for them. Serialize each element as wchar_t.
+  Ported by hand from 5867f5363318de437ad21f171efcb1e5d51ae00e: the templates
+  differ on lyrical.
+* Contributors: Michael Carroll
+
 3.9.7 (2026-09-15)
 ------------------
 * Enforce c++ language for cppcheck_rosidl_typesupport_fastrtps_c (`#162 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/162>`_)
