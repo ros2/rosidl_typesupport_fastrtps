@@ -2,6 +2,19 @@
 Changelog for package rosidl_typesupport_fastrtps_cpp
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Fix arrays and sequences of wchar (`#178 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/178>`_)
+  The C generator crashed calling namespaced_name() on a BasicType. The C++
+  generator passed fixed arrays and unbounded sequences of char16_t to Fast
+  CDR, which has no serialization for them, so the library did not link.
+  Serialize each element as wchar_t, as scalars and bounded sequences do.
+* Fail deserialization when a nested message fails (`#172 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/172>`_)
+  The generated deserializers ignored the result of nested messages, so a nested
+  buffer that could not be resolved gave a corrupted message instead of an error.
+  Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+* Contributors: Maurice Alexander Purnawan, Michael Carroll
+
 3.10.2 (2026-11-03)
 -------------------
 * Remove custom ament_cppcheck usage. (`#173 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/173>`_)
