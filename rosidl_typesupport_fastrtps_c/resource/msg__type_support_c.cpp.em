@@ -223,7 +223,7 @@ bool has_buffer_fields_@('__'.join(key))();
 
 @# // Make callback functions specific to this message type.
 
-using _@(message.structure.namespaced_type.name)__ros_msg_type = @('__'.join(message.structure.namespaced_type.namespaced_name()));
+using _@('__'.join(message.structure.namespaced_type.namespaced_name()))__ros_msg_type = @('__'.join(message.structure.namespaced_type.namespaced_name()));
 
 ROSIDL_TYPESUPPORT_FASTRTPS_C_PUBLIC_@(package_name)
 bool cdr_serialize_@('__'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name]))(
