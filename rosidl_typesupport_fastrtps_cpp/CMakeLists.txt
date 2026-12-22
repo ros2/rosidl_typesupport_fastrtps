@@ -86,6 +86,15 @@ if(BUILD_TESTING)
       ${PROJECT_NAME}
       fastcdr)
   endif()
+
+  ament_add_gtest(test_flat_message
+    test/test_flat_message.cpp)
+  if(TARGET test_flat_message)
+    target_compile_features(test_flat_message PRIVATE cxx_std_17)
+    target_link_libraries(test_flat_message
+      ${PROJECT_NAME}
+      fastcdr)
+  endif()
 endif()
 
 if(BUILD_SHARED_LIBS)

@@ -53,6 +53,7 @@ header_files = [
     'string',
     'vector',
     'rosidl_typesupport_fastrtps_c/serialization_helpers.hpp',
+    'rosidl_typesupport_fastrtps_cpp/flat_message.hpp',
     'rosidl_typesupport_fastrtps_cpp/message_type_support.h',
     include_base + '__struct.h',
     include_base + '__functions.h',
@@ -152,6 +153,53 @@ nested_impl_header = '/'.join(
 @[  end if]@
 #include "@(nested_impl_header)"
 @[end for]@
+
+@{
+# Emit the members of a message that might be flat, i.e. equivalent to an array of primitives of
+# the same size. Whether it really is depends on nested messages and is evaluated by the compiler.
+# These are excluded:
+#   boolean: any value but 0 and 1 has to be normalized when deserializing
+#   wchar: has a different size in CDR
+#   long double: contains padding on some platforms
+flat_members = []
+_message_cpp_type = '__'.join(message.structure.namespaced_type.namespaced_name())
+for member in message.structure.members:
+    _type = member.type
+    _count = 1
+    if isinstance(_type, Array):
+        _count = _type.size
+        _type = _type.value_type
+    _size = 'sizeof(%s::%s)' % (_message_cpp_type, member.name)
+    if isinstance(_type, NamespacedType):
+        _element_size = 'FlatMessage<%s>::element_size' % '__'.join(_type.namespaced_name())
+    elif isinstance(_type, BasicType) and _type.typename not in ('boolean', 'wchar', 'long double'):
+        _element_size = _size if _count == 1 else '%s / %d' % (_size, _count)
+    else:
+        flat_members = None
+        break
+    flat_members.append((_element_size, _size))
+}@
+@[if flat_members]@
+namespace rosidl_typesupport_fastrtps_cpp
+{
+
+template<>
+struct FlatMessage<@(_message_cpp_type)>
+{
+  static constexpr size_t element_size =
+    get_flat_element_size<@(_message_cpp_type)>(
+    {
+@[  for _element_size, _size in flat_members]@
+      {
+        @(_element_size),
+        @(_size)
+      },
+@[  end for]@
+    });
+};
+
+}  // namespace rosidl_typesupport_fastrtps_cpp
+@[end if]@
 
 #if defined(__cplusplus)
 extern "C"
@@ -276,10 +324,21 @@ def generate_member_for_cdr_serialize(member, suffix):
     elif isinstance(member.type.value_type, BasicType):
       strlist.append('  cdr.serialize_array(array_ptr, size);')
     else :
+      # Copy consecutive flat messages at once. Not for keys, these might be a subset of the members.
+      use_flat = suffix != '_key'
+      if use_flat:
+        strlist.append('  if constexpr (')
+        strlist.append('    rosidl_typesupport_fastrtps_cpp::FlatMessage<')
+        strlist.append('      %s>::element_size != 0)' % '__'.join(member.type.value_type.namespaced_name()))
+        strlist.append('  {')
+        strlist.append('    rosidl_typesupport_fastrtps_cpp::cdr_serialize_flat_messages(cdr, array_ptr, size);')
+        strlist.append('  } else {  // NOLINT(readability/braces)')
       strlist.append('  for (size_t i = 0; i < size; ++i) {')
       strlist.append('    impl_cdr_serialize%s_%s(' % (suffix, ('__'.join(member.type.value_type.namespaced_name()))))
       strlist.append('      &array_ptr[i], cdr%s);' % nested_extra_args)
       strlist.append('  }')
+      if use_flat:
+        strlist.append('  }')
   elif isinstance(member.type, AbstractString):
     strlist.append('  const rosidl_runtime_c__String * str = &ros_message->%s;' % (member.name))
     strlist.append('  if (str->capacity == 0 || str->capacity <= str->size) {')
@@ -459,11 +518,22 @@ def generate_member_for_cdr_deserialize(member, suffix=''):
     elif isinstance(member.type.value_type, BasicType):
       strlist.append('  cdr.deserialize_array(array_ptr, size);')
     else:
+      # Copy consecutive flat messages at once. Not for keys, these might be a subset of the members.
+      use_flat = suffix != '_key'
+      if use_flat:
+        strlist.append('  if constexpr (')
+        strlist.append('    rosidl_typesupport_fastrtps_cpp::FlatMessage<')
+        strlist.append('      %s>::element_size != 0)' % '__'.join(member.type.value_type.namespaced_name()))
+        strlist.append('  {')
+        strlist.append('    rosidl_typesupport_fastrtps_cpp::cdr_deserialize_flat_messages(cdr, array_ptr, size);')
+        strlist.append('  } else {  // NOLINT(readability/braces)')
       strlist.append('  for (size_t i = 0; i < size; ++i) {')
       strlist.append('    if (!impl_cdr_deserialize%s_%s(cdr, &array_ptr[i]%s)) {' % (suffix, '__'.join(member.type.value_type.namespaced_name()), nested_extra_args))
       strlist.append('      return false;')
       strlist.append('    }')
       strlist.append('  }')
+      if use_flat:
+        strlist.append('  }')
 
   elif isinstance(member.type, AbstractString):
     strlist.append('  std::string tmp;')
@@ -614,10 +684,23 @@ def generate_member_for_get_serialized_size(member, suffix):
       strlist.append('  current_alignment += array_size * item_size +')
       strlist.append('    eprosima::fastcdr::Cdr::alignment(current_alignment, item_size);')
     else:
+      use_flat = suffix != '_key'
+      if use_flat:
+        strlist.append('  if constexpr (')
+        strlist.append('    rosidl_typesupport_fastrtps_cpp::FlatMessage<')
+        strlist.append('      %s>::element_size != 0)' % '__'.join(member.type.value_type.namespaced_name()))
+        strlist.append('  {')
+        strlist.append('    current_alignment +=')
+        strlist.append('      rosidl_typesupport_fastrtps_cpp::get_serialized_size_flat_messages<')
+        strlist.append('      %s>(' % '__'.join(member.type.value_type.namespaced_name()))
+        strlist.append('      array_size, current_alignment);')
+        strlist.append('  } else {  // NOLINT(readability/braces)')
       strlist.append('  for (size_t index = 0; index < array_size; ++index) {')
       strlist.append('    current_alignment += impl_get_serialized_size%s_%s(' % (suffix, ('__'.join(member.type.value_type.namespaced_name()))))
       strlist.append('      &array_ptr[index], current_alignment);')
       strlist.append('  }')
+      if use_flat:
+        strlist.append('  }')
     strlist.append('}')
   else:
     if isinstance(member.type, AbstractGenericString):
