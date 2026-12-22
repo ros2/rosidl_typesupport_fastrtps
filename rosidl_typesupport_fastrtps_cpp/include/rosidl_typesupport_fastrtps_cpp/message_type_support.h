@@ -65,6 +65,19 @@ typedef struct message_type_support_key_callbacks_t
   bool (* cdr_serialize_key)(
     const void * untyped_ros_message,
     eprosima::fastcdr::Cdr & cdr);
+
+  /// Callback function for key deserialization
+  /**
+   * Reads what cdr_serialize_key wrote. Only the key members of the message are assigned,
+   * all other members are left untouched.
+   *
+   * \param [in,out] cdr Fast CDR deserializer, positioned at the start of the key.
+   * \param[out] untyped_ros_message Type erased pointer to an initialized message instance.
+   * \return true if deserialization succeeded, false otherwise.
+   */
+  bool (* cdr_deserialize_key)(
+    eprosima::fastcdr::Cdr & cdr,
+    void * untyped_ros_message);
 } message_type_support_key_callbacks_t;
 
 /// Encapsulates the callbacks for getting properties of this rosidl type.

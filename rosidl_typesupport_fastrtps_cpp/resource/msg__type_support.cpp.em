@@ -120,6 +120,15 @@ cdr_serialize_key(
   return detail::cdr_serialize_key(ros_message, cdr);
 }
 
+bool
+ROSIDL_TYPESUPPORT_FASTRTPS_CPP_PUBLIC_@(package_name)
+cdr_deserialize_key(
+  eprosima::fastcdr::Cdr & cdr,
+  @('::'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name])) & ros_message)
+{
+  return detail::cdr_deserialize_key(cdr, ros_message);
+}
+
 size_t
 ROSIDL_TYPESUPPORT_FASTRTPS_CPP_PUBLIC_@(package_name)
 get_serialized_size_key(
@@ -179,10 +188,22 @@ static size_t _@(message.structure.namespaced_type.name)__max_serialized_size_ke
   return ret_val;
 }
 
+static bool _@(message.structure.namespaced_type.name)__cdr_deserialize_key(
+  eprosima::fastcdr::Cdr & cdr,
+  void * untyped_ros_message)
+{
+  auto typed_message =
+    static_cast<@('::'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name])) *>(
+    untyped_ros_message);
+
+  return cdr_deserialize_key(cdr, *typed_message);
+}
+
 static message_type_support_key_callbacks_t _@(message.structure.namespaced_type.name)__key_callbacks = {
   _@(message.structure.namespaced_type.name)__max_serialized_size_key,
   _@(message.structure.namespaced_type.name)__get_serialized_size_key,
-  _@(message.structure.namespaced_type.name)__cdr_serialize_key
+  _@(message.structure.namespaced_type.name)__cdr_serialize_key,
+  _@(message.structure.namespaced_type.name)__cdr_deserialize_key
 };
 @[  end if]@
 

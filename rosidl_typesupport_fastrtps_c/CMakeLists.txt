@@ -71,6 +71,7 @@ if(BUILD_TESTING)
 
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_cli_extension test/test_cli_extension.py)
+  ament_add_pytest_test(test_key test/test_key.py)
   ament_add_pytest_test(test_wchar test/test_wchar.py)
 endif()
 

@@ -903,6 +903,27 @@ bool impl_cdr_serialize_key_@('__'.join([package_name] + list(interface_path.par
 }
 
 inline
+bool impl_cdr_deserialize_key_@('__'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name]))(
+  eprosima::fastcdr::Cdr & cdr,
+  @('__'.join(message.structure.namespaced_type.namespaced_name())) * ros_message)
+{
+@[for member in message.structure.members]@
+@[  if not member.has_annotation('key') and message.structure.has_any_member_with_annotation('key')]@
+@[  continue]@
+@[  end if]@
+@[  for line in generate_member_for_cdr_deserialize(member, '_key')]@
+@[    if line]@
+  @(line)
+@[    else]@
+
+@[    end if]@
+@[  end for]@
+
+@[end for]@
+  return true;
+}  // NOLINT(readability/fn_size)
+
+inline
 size_t impl_get_serialized_size_key_@('__'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name]))(
   const void * untyped_ros_message,
   size_t current_alignment)

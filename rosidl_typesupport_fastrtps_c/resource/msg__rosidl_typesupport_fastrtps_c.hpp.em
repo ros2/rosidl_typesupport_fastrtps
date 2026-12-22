@@ -62,6 +62,11 @@ bool cdr_serialize_key_@('__'.join([package_name] + list(interface_path.parents[
   eprosima::fastcdr::Cdr & cdr);
 
 ROSIDL_TYPESUPPORT_FASTRTPS_C_PUBLIC_@(package_name)
+bool cdr_deserialize_key_@('__'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name]))(
+  eprosima::fastcdr::Cdr & cdr,
+  @('__'.join(message.structure.namespaced_type.namespaced_name())) * ros_message);
+
+ROSIDL_TYPESUPPORT_FASTRTPS_C_PUBLIC_@(package_name)
 size_t get_serialized_size_key_@('__'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name]))(
   const void * untyped_ros_message,
   size_t current_alignment);

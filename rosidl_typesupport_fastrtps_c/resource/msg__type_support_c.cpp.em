@@ -268,6 +268,14 @@ bool cdr_serialize_key_@('__'.join([package_name] + list(interface_path.parents[
 }
 
 ROSIDL_TYPESUPPORT_FASTRTPS_C_PUBLIC_@(package_name)
+bool cdr_deserialize_key_@('__'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name]))(
+  eprosima::fastcdr::Cdr & cdr,
+  @('__'.join(message.structure.namespaced_type.namespaced_name())) * ros_message)
+{
+  return impl_cdr_deserialize_key_@('__'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name]))(cdr, ros_message);
+}
+
+ROSIDL_TYPESUPPORT_FASTRTPS_C_PUBLIC_@(package_name)
 size_t get_serialized_size_key_@('__'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name]))(
   const void * untyped_ros_message,
   size_t current_alignment)
@@ -322,10 +330,23 @@ _@(message.structure.namespaced_type.name)__max_serialized_size_key(
   return ret_val;
 }
 
+static bool _@(message.structure.namespaced_type.name)__cdr_deserialize_key(
+  eprosima::fastcdr::Cdr & cdr,
+  void * untyped_ros_message)
+{
+  if (!untyped_ros_message) {
+    fprintf(stderr, "ros message handle is null\n");
+    return false;
+  }
+  return cdr_deserialize_key_@('__'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name]))(
+    cdr, static_cast<@('__'.join(message.structure.namespaced_type.namespaced_name())) *>(untyped_ros_message));
+}
+
 static message_type_support_key_callbacks_t __key_callbacks_@(message.structure.namespaced_type.name) = {
   _@(message.structure.namespaced_type.name)__max_serialized_size_key,
   _@(message.structure.namespaced_type.name)__get_serialized_size_key,
-  _@(message.structure.namespaced_type.name)__cdr_serialize_key
+  _@(message.structure.namespaced_type.name)__cdr_serialize_key,
+  _@(message.structure.namespaced_type.name)__cdr_deserialize_key
 };
 @[  end if]@
 @

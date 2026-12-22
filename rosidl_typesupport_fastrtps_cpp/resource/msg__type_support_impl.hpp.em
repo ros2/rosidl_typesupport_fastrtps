@@ -317,6 +317,112 @@ cdr_serialize(
   return true;
 }
 
+@{
+
+# Generates the definition for the deserialization family of methods given a structure member
+#   member: the member to deserialize
+#   suffix: the suffix name of the method. Will be used in case of recursion
+
+def generate_member_for_cdr_deserialize(member, suffix):
+  from rosidl_parser.definition import AbstractNestedType
+  from rosidl_parser.definition import AbstractWString
+  from rosidl_parser.definition import Array
+  from rosidl_parser.definition import BasicType
+  from rosidl_parser.definition import BoundedSequence
+  from rosidl_parser.definition import NamespacedType
+
+  def is_basic(type_, typename):
+    return isinstance(type_, BasicType) and type_.typename == typename
+
+  # Deserialize a single value that needs more than a plain 'cdr >> value'
+  def generate_value(type_, target):
+    if isinstance(type_, NamespacedType):
+      return [
+        'if (!%s::typesupport_fastrtps_cpp::detail::cdr_deserialize%s(' % ('::'.join(type_.namespaces), suffix),
+        '    cdr, %s))' % target,
+        '{',
+        '  return false;',
+        '}']
+    if isinstance(type_, AbstractWString):
+      return [
+        'bool succeeded = rosidl_typesupport_fastrtps_cpp::cdr_deserialize(cdr, %s);' % target,
+        'if (!succeeded) {',
+        '  fprintf(stderr, "failed to deserialize u16string\\n");',
+        '  return false;',
+        '}']
+    if is_basic(type_, 'boolean'):
+      return [
+        'uint8_t tmp;',
+        'cdr >> tmp;',
+        '%s = tmp ? true : false;' % target]
+    if is_basic(type_, 'wchar'):
+      return [
+        'wchar_t tmp;',
+        'cdr >> tmp;',
+        '%s = static_cast<char16_t>(tmp);' % target]
+    return ['cdr >> %s;' % target]
+
+  field = 'ros_message.%s' % member.name
+  strlist = ['// Member: %s' % member.name]
+
+  if not isinstance(member.type, AbstractNestedType):
+    needs_scope = isinstance(member.type, AbstractWString) or \
+      is_basic(member.type, 'boolean') or is_basic(member.type, 'wchar')
+    lines = generate_value(member.type, field)
+    if needs_scope:
+      lines = ['{'] + ['  ' + line for line in lines] + ['}']
+    return strlist + lines
+
+  value_type = member.type.value_type
+  per_element = isinstance(value_type, (NamespacedType, AbstractWString)) or is_basic(value_type, 'wchar')
+
+  # Copy consecutive flat messages at once. Not for keys, these might be a subset of the members.
+  def generate_loop(count):
+    loop = ['for (size_t i = 0; i < %s; i++) {' % count]
+    loop.extend('  ' + line for line in generate_value(value_type, field + '[i]'))
+    loop.append('}')
+    if isinstance(value_type, NamespacedType) and suffix != '_key':
+      loop = [
+        'if constexpr (',
+        '  rosidl_typesupport_fastrtps_cpp::FlatMessage<',
+        '    %s>::element_size != 0)' % '::'.join(value_type.namespaced_name()),
+        '{',
+        '  rosidl_typesupport_fastrtps_cpp::cdr_deserialize_flat_messages(',
+        '    cdr, %s.data(), %s);' % (field, count),
+        '} else {  // NOLINT(readability/braces)'] + ['  ' + line for line in loop] + ['}']
+    return ['  ' + line for line in loop]
+
+  strlist.append('{')
+  if not per_element and not isinstance(member.type, BoundedSequence):
+    strlist.append('  cdr >> %s;' % field)
+  elif isinstance(member.type, Array):
+    strlist.extend(generate_loop(member.type.size))
+  else:
+    strlist.extend([
+      '  uint32_t cdrSize;',
+      '  cdr >> cdrSize;',
+      '  size_t size = static_cast<size_t>(cdrSize);',
+      '',
+      "  // Check there are at least 'size' remaining bytes in the CDR stream before resizing",
+      '  auto old_state = cdr.get_state();',
+      '  bool correct_size = cdr.jump(size);',
+      '  cdr.set_state(old_state);',
+      '  if (!correct_size) {',
+      '    fprintf(stderr, "sequence size exceeds remaining buffer\\n");',
+      '    return false;',
+      '  }',
+      '',
+      '  %s.resize(size);' % field])
+    if isinstance(value_type, BasicType) and value_type.typename not in ('boolean', 'wchar'):
+      strlist.append('  if (size > 0) {')
+      strlist.append('    cdr.deserialize_array(&(%s[0]), size);' % field)
+      strlist.append('  }')
+    else:
+      strlist.extend(generate_loop('size'))
+  strlist.append('}')
+  return strlist
+}@
+
 inline
 bool
 cdr_deserialize(
@@ -324,139 +430,13 @@ cdr_deserialize(
   @('::'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name])) & ros_message)
 {
 @[for member in message.structure.members]@
-  // Member: @(member.name)
-@[  if isinstance(member.type, AbstractNestedType)]@
-  {
-@[    if isinstance(member.type, Array)]@
-@[      if not (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar')]@
-    cdr >> ros_message.@(member.name);
-@[      else]@
-@[        if isinstance(member.type.value_type, NamespacedType)]@
-    if constexpr (
-      rosidl_typesupport_fastrtps_cpp::FlatMessage<
-        @('::'.join(member.type.value_type.namespaced_name()))>::element_size != 0)
-    {
-      rosidl_typesupport_fastrtps_cpp::cdr_deserialize_flat_messages(
-        cdr, ros_message.@(member.name).data(), @(member.type.size));
-    } else {  // NOLINT(readability/braces)
-@[        end if]@
-    for (size_t i = 0; i < @(member.type.size); i++) {
-@[        if isinstance(member.type.value_type, NamespacedType)]@
-      if (!@('::'.join(member.type.value_type.namespaces))::typesupport_fastrtps_cpp::detail::cdr_deserialize(
-          cdr,
-          ros_message.@(member.name)[i]))
-      {
-        return false;
-      }
-@[        elif isinstance(member.type.value_type, BasicType)]@
-      wchar_t tmp;
-      cdr >> tmp;
-      ros_message.@(member.name)[i] = static_cast<char16_t>(tmp);
-@[        else]@
-      bool succeeded = rosidl_typesupport_fastrtps_cpp::cdr_deserialize(cdr, ros_message.@(member.name)[i]);
-      if (!succeeded) {
-        fprintf(stderr, "failed to deserialize u16string\n");
-        return false;
-      }
-@[        end if]@
-    }
-@[        if isinstance(member.type.value_type, NamespacedType)]@
-    }
-@[        end if]@
-@[      end if]@
+@[  for line in generate_member_for_cdr_deserialize(member, '')]@
+@[    if line]@
+  @(line)
 @[    else]@
-@[      if not (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar') and not isinstance(member.type, BoundedSequence)]@
-    cdr >> ros_message.@(member.name);
-@[      else]@
-    uint32_t cdrSize;
-    cdr >> cdrSize;
-    size_t size = static_cast<size_t>(cdrSize);
 
-    // Check there are at least 'size' remaining bytes in the CDR stream before resizing
-    auto old_state = cdr.get_state();
-    bool correct_size = cdr.jump(size);
-    cdr.set_state(old_state);
-    if (!correct_size) {
-      fprintf(stderr, "sequence size exceeds remaining buffer\n");
-      return false;
-    }
-
-    ros_message.@(member.name).resize(size);
-@[        if isinstance(member.type.value_type, BasicType) and member.type.value_type.typename not in ('boolean', 'wchar')]@
-    if (size > 0) {
-      cdr.deserialize_array(&(ros_message.@(member.name)[0]), size);
-    }
-@[        else]@
-@[          if isinstance(member.type.value_type, NamespacedType)]@
-    if constexpr (
-      rosidl_typesupport_fastrtps_cpp::FlatMessage<
-        @('::'.join(member.type.value_type.namespaced_name()))>::element_size != 0)
-    {
-      rosidl_typesupport_fastrtps_cpp::cdr_deserialize_flat_messages(
-        cdr, ros_message.@(member.name).data(), size);
-    } else {  // NOLINT(readability/braces)
-@[          end if]@
-    for (size_t i = 0; i < size; i++) {
-@[            if isinstance(member.type.value_type, BasicType) and member.type.value_type.typename == 'boolean']@
-      uint8_t tmp;
-      cdr >> tmp;
-      ros_message.@(member.name)[i] = tmp ? true : false;
-@[            elif isinstance(member.type.value_type, BasicType) and member.type.value_type.typename == 'wchar']@
-      wchar_t tmp;
-      cdr >> tmp;
-      ros_message.@(member.name)[i] = static_cast<char16_t>(tmp);
-@[            elif isinstance(member.type.value_type, AbstractWString)]@
-      bool succeeded = rosidl_typesupport_fastrtps_cpp::cdr_deserialize(cdr, ros_message.@(member.name)[i]);
-      if (!succeeded) {
-        fprintf(stderr, "failed to deserialize u16string\n");
-        return false;
-      }
-@[            elif not isinstance(member.type.value_type, NamespacedType)]@
-      cdr >> ros_message.@(member.name)[i];
-@[            else]@
-      if (!@('::'.join(member.type.value_type.namespaces))::typesupport_fastrtps_cpp::detail::cdr_deserialize(
-          cdr, ros_message.@(member.name)[i]))
-      {
-        return false;
-      }
-@[            end if]@
-    }
-@[          if isinstance(member.type.value_type, NamespacedType)]@
-    }
-@[          end if]@
-@[          end if]@
-@[      end if]@
 @[    end if]@
-  }
-@[  elif isinstance(member.type, BasicType) and member.type.typename == 'boolean']@
-  {
-    uint8_t tmp;
-    cdr >> tmp;
-    ros_message.@(member.name) = tmp ? true : false;
-  }
-@[  elif isinstance(member.type, BasicType) and member.type.typename == 'wchar']@
-  {
-    wchar_t tmp;
-    cdr >> tmp;
-    ros_message.@(member.name) = static_cast<char16_t>(tmp);
-  }
-@[  elif isinstance(member.type, AbstractWString)]@
-  {
-    bool succeeded = rosidl_typesupport_fastrtps_cpp::cdr_deserialize(cdr, ros_message.@(member.name));
-    if (!succeeded) {
-      fprintf(stderr, "failed to deserialize u16string\n");
-      return false;
-    }
-  }
-@[  elif not isinstance(member.type, NamespacedType)]@
-  cdr >> ros_message.@(member.name);
-@[  else]@
-  if (!@('::'.join(member.type.namespaces))::typesupport_fastrtps_cpp::detail::cdr_deserialize(
-      cdr, ros_message.@(member.name)))
-  {
-    return false;
-  }
-@[  end if]@
+@[  end for]@
 
 @[end for]@
   return true;
@@ -935,6 +915,28 @@ cdr_serialize_key(
 @[end for]@
   return true;
 }
+
+inline
+bool
+cdr_deserialize_key(
+  eprosima::fastcdr::Cdr & cdr,
+  @('::'.join([package_name] + list(interface_path.parents[0].parts) + [message.structure.namespaced_type.name])) & ros_message)
+{
+@[for member in message.structure.members]@
+@[  if not member.has_annotation('key') and message.structure.has_any_member_with_annotation('key')]@
+@[  continue]@
+@[  end if]@
+@[  for line in generate_member_for_cdr_deserialize(member, '_key')]@
+@[    if line]@
+  @(line)
+@[    else]@
+
+@[    end if]@
+@[  end for]@
+
+@[end for]@
+  return true;
+}  // NOLINT(readability/fn_size)
 
 inline
 size_t
