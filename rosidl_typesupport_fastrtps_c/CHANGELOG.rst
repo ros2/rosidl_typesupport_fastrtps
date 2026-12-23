@@ -2,6 +2,19 @@
 Changelog for package rosidl_typesupport_fastrtps_c
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Fully qualify the __ros_msg_type alias in the C typesupport (`#175 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/175>`_) (`#182 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/182>`_)
+  Since the serialization code moved into the _impl.hpp headers, the alias
+  of every nested message is visible in the including translation unit. As
+  its name only contained the short type name, messages with the same name
+  from different packages caused conflicting declarations.
+  Use the fully qualified type name for the alias, as already done for the
+  impl\_* functions.
+  Co-authored-by: Janosch Machowinski <J.Machowinski@cellumation.com>
+  Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+* Contributors: Janosch Machowinski
+
 3.10.3 (2026-12-09)
 -------------------
 * Fix arrays and sequences of wchar (`#178 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/178>`_)

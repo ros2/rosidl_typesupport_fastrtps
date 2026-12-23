@@ -2,6 +2,9 @@
 Changelog for package rosidl_typesupport_fastrtps_cpp
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+
 3.10.3 (2026-12-09)
 -------------------
 * Fix arrays and sequences of wchar (`#178 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/178>`_)
