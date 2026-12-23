@@ -2,8 +2,8 @@
 Changelog for package rosidl_typesupport_fastrtps_c
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.10.4 (2026-12-23)
+-------------------
 * Fully qualify the __ros_msg_type alias in the C typesupport (`#175 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/175>`_) (`#182 <https://github.com/ros2/rosidl_typesupport_fastrtps/issues/182>`_)
   Since the serialization code moved into the _impl.hpp headers, the alias
   of every nested message is visible in the including translation unit. As
