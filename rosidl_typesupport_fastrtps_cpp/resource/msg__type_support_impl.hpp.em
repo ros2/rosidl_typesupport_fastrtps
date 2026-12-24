@@ -46,6 +46,7 @@ header_files = [
     'string',
     'vector',
     'rcutils/logging_macros.h',
+    'rosidl_typesupport_fastrtps_cpp/flat_message.hpp',
     'rosidl_typesupport_fastrtps_cpp/message_type_support.h',
     'rosidl_typesupport_fastrtps_cpp/serialization_helpers.hpp',
     include_base + '__rosidl_typesupport_fastrtps_cpp.hpp',
@@ -102,6 +103,53 @@ nested_impl_header = '/'.join(
 #include "@(nested_impl_header)"
 @[  end if]@
 @[end for]@
+
+@{
+# Emit the members of a message that might be flat, i.e. equivalent to an array of primitives of
+# the same size. Whether it really is depends on nested messages and is evaluated by the compiler.
+# These are excluded:
+#   boolean: any value but 0 and 1 has to be normalized when deserializing
+#   wchar: has a different size in CDR
+#   long double: contains padding on some platforms
+flat_members = []
+_message_cpp_type = '::'.join(message.structure.namespaced_type.namespaced_name())
+for member in message.structure.members:
+    _type = member.type
+    _count = 1
+    if isinstance(_type, Array):
+        _count = _type.size
+        _type = _type.value_type
+    _size = 'sizeof(%s::%s)' % (_message_cpp_type, member.name)
+    if isinstance(_type, NamespacedType):
+        _element_size = 'FlatMessage<%s>::element_size' % '::'.join(_type.namespaced_name())
+    elif isinstance(_type, BasicType) and _type.typename not in ('boolean', 'wchar', 'long double'):
+        _element_size = _size if _count == 1 else '%s / %d' % (_size, _count)
+    else:
+        flat_members = None
+        break
+    flat_members.append((_element_size, _size))
+}@
+@[if flat_members]@
+namespace rosidl_typesupport_fastrtps_cpp
+{
+
+template<>
+struct FlatMessage<@(_message_cpp_type)>
+{
+  static constexpr size_t element_size =
+    get_flat_element_size<@(_message_cpp_type)>(
+    {
+@[  for _element_size, _size in flat_members]@
+      {
+        @(_element_size),
+        @(_size)
+      },
+@[  end for]@
+    });
+};
+
+}  // namespace rosidl_typesupport_fastrtps_cpp
+@[end if]@
 
 @[  for ns in message.structure.namespaced_type.namespaces]@
 
@@ -169,12 +217,30 @@ def generate_member_for_cdr_serialize(member, suffix, endpoint_param=''):
   
   nested_msg_suffix = suffix
   nested_extra_args = ', %s, serialization_context' % endpoint_param if suffix == '_with_endpoint' else ''
+
+  # Copy consecutive flat messages at once. Not for keys, these might be a subset of the members.
+  use_flat = suffix != '_key' and isinstance(member.type, AbstractNestedType) and \
+    isinstance(member.type.value_type, NamespacedType)
+  def begin_flat(count):
+    if use_flat:
+      strlist.append('  if constexpr (')
+      strlist.append('    rosidl_typesupport_fastrtps_cpp::FlatMessage<')
+      strlist.append('      %s>::element_size != 0)' % '::'.join(member.type.value_type.namespaced_name()))
+      strlist.append('  {')
+      strlist.append('    rosidl_typesupport_fastrtps_cpp::cdr_serialize_flat_messages(')
+      strlist.append('      cdr, ros_message.%s.data(), %s);' % (member.name, count))
+      strlist.append('  } else {  // NOLINT(readability/braces)')
+  def end_flat():
+    if use_flat:
+      strlist.append('  }')
+
   if isinstance(member.type, AbstractNestedType):
     strlist.append('{')
     if isinstance(member.type, Array):
       if not (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar'):
         strlist.append('  cdr << ros_message.%s;' % (member.name))
       else:
+        begin_flat(member.type.size)
         strlist.append('  for (size_t i = 0; i < %d; i++) {' % (member.type.size))
         if isinstance(member.type.value_type, NamespacedType):
           strlist.append('    %s::typesupport_fastrtps_cpp::detail::cdr_serialize%s(' % (('::'.join(member.type.value_type.namespaces)), nested_msg_suffix))
@@ -185,6 +251,7 @@ def generate_member_for_cdr_serialize(member, suffix, endpoint_param=''):
         else:
           strlist.append('    rosidl_typesupport_fastrtps_cpp::cdr_serialize(cdr, ros_message.%s[i]);' % (member.name))
         strlist.append('  }')
+        end_flat()
     else:
       if isinstance(member.type, BoundedSequence) or (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar'):
         strlist.append('  size_t size = ros_message.%s.size();' % (member.name))
@@ -201,6 +268,7 @@ def generate_member_for_cdr_serialize(member, suffix, endpoint_param=''):
           strlist.append('    cdr.serialize_array(&(ros_message.%s[0]), size);' % (member.name))
           strlist.append('  }')
         else:
+          begin_flat('size')
           strlist.append('  for (size_t i = 0; i < size; i++) {')
           if isinstance(member.type.value_type, BasicType) and member.type.value_type.typename == 'boolean':
             strlist.append('    cdr << (ros_message.%s[i] ? true : false);' % (member.name))
@@ -215,6 +283,7 @@ def generate_member_for_cdr_serialize(member, suffix, endpoint_param=''):
             strlist.append('      ros_message.%s[i],' % (member.name))
             strlist.append('      cdr%s);' % nested_extra_args)
           strlist.append('  }')
+          end_flat()
     strlist.append('}')
   elif isinstance(member.type, BasicType) and member.type.typename == 'boolean':
     strlist.append('cdr << (ros_message.%s ? true : false);' % (member.name))
@@ -262,6 +331,15 @@ cdr_deserialize(
 @[      if not (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar')]@
     cdr >> ros_message.@(member.name);
 @[      else]@
+@[        if isinstance(member.type.value_type, NamespacedType)]@
+    if constexpr (
+      rosidl_typesupport_fastrtps_cpp::FlatMessage<
+        @('::'.join(member.type.value_type.namespaced_name()))>::element_size != 0)
+    {
+      rosidl_typesupport_fastrtps_cpp::cdr_deserialize_flat_messages(
+        cdr, ros_message.@(member.name).data(), @(member.type.size));
+    } else {  // NOLINT(readability/braces)
+@[        end if]@
     for (size_t i = 0; i < @(member.type.size); i++) {
 @[        if isinstance(member.type.value_type, NamespacedType)]@
       if (!@('::'.join(member.type.value_type.namespaces))::typesupport_fastrtps_cpp::detail::cdr_deserialize(
@@ -282,6 +360,9 @@ cdr_deserialize(
       }
 @[        end if]@
     }
+@[        if isinstance(member.type.value_type, NamespacedType)]@
+    }
+@[        end if]@
 @[      end if]@
 @[    else]@
 @[      if not (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar') and not isinstance(member.type, BoundedSequence)]@
@@ -306,6 +387,15 @@ cdr_deserialize(
       cdr.deserialize_array(&(ros_message.@(member.name)[0]), size);
     }
 @[        else]@
+@[          if isinstance(member.type.value_type, NamespacedType)]@
+    if constexpr (
+      rosidl_typesupport_fastrtps_cpp::FlatMessage<
+        @('::'.join(member.type.value_type.namespaced_name()))>::element_size != 0)
+    {
+      rosidl_typesupport_fastrtps_cpp::cdr_deserialize_flat_messages(
+        cdr, ros_message.@(member.name).data(), size);
+    } else {  // NOLINT(readability/braces)
+@[          end if]@
     for (size_t i = 0; i < size; i++) {
 @[            if isinstance(member.type.value_type, BasicType) and member.type.value_type.typename == 'boolean']@
       uint8_t tmp;
@@ -331,6 +421,9 @@ cdr_deserialize(
       }
 @[            end if]@
     }
+@[          if isinstance(member.type.value_type, NamespacedType)]@
+    }
+@[          end if]@
 @[          end if]@
 @[      end if]@
 @[    end if]@
@@ -429,6 +522,15 @@ cdr_deserialize_with_endpoint(
 @[      if not (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar')]@
     cdr >> ros_message.@(member.name);
 @[      else]@
+@[        if isinstance(member.type.value_type, NamespacedType)]@
+    if constexpr (
+      rosidl_typesupport_fastrtps_cpp::FlatMessage<
+        @('::'.join(member.type.value_type.namespaced_name()))>::element_size != 0)
+    {
+      rosidl_typesupport_fastrtps_cpp::cdr_deserialize_flat_messages(
+        cdr, ros_message.@(member.name).data(), @(member.type.size));
+    } else {  // NOLINT(readability/braces)
+@[        end if]@
     for (size_t i = 0; i < @(member.type.size); i++) {
 @[        if isinstance(member.type.value_type, NamespacedType)]@
       if (!@('::'.join(member.type.value_type.namespaces))::typesupport_fastrtps_cpp::detail::cdr_deserialize_with_endpoint(
@@ -451,6 +553,9 @@ cdr_deserialize_with_endpoint(
       }
 @[        end if]@
     }
+@[        if isinstance(member.type.value_type, NamespacedType)]@
+    }
+@[        end if]@
 @[      end if]@
 @[    else]@
 @[      if not (isinstance(member.type.value_type, (NamespacedType, AbstractWString)) or getattr(member.type.value_type, 'typename', '') == 'wchar') and not isinstance(member.type, BoundedSequence)]@
@@ -480,6 +585,15 @@ cdr_deserialize_with_endpoint(
       cdr.deserialize_array(&(ros_message.@(member.name)[0]), size);
     }
 @[        else]@
+@[          if isinstance(member.type.value_type, NamespacedType)]@
+    if constexpr (
+      rosidl_typesupport_fastrtps_cpp::FlatMessage<
+        @('::'.join(member.type.value_type.namespaced_name()))>::element_size != 0)
+    {
+      rosidl_typesupport_fastrtps_cpp::cdr_deserialize_flat_messages(
+        cdr, ros_message.@(member.name).data(), size);
+    } else {  // NOLINT(readability/braces)
+@[          end if]@
     for (size_t i = 0; i < size; i++) {
 @[          if isinstance(member.type.value_type, BasicType) and member.type.value_type.typename == 'boolean']@
       uint8_t tmp;
@@ -508,6 +622,9 @@ cdr_deserialize_with_endpoint(
       }
 @[          end if]@
     }
+@[          if isinstance(member.type.value_type, NamespacedType)]@
+    }
+@[          end if]@
 @[        end if]@
 @[      end if]@
 @[    end if]@
@@ -599,11 +716,24 @@ def generate_member_for_get_serialized_size(member, suffix):
       strlist.append('  current_alignment += array_size * item_size +')
       strlist.append('    eprosima::fastcdr::Cdr::alignment(current_alignment, item_size);')
     else:
+      if suffix != '_key':
+        type_name = '::'.join(member.type.value_type.namespaced_name())
+        strlist.append('  if constexpr (')
+        strlist.append('    rosidl_typesupport_fastrtps_cpp::FlatMessage<')
+        strlist.append('      %s>::element_size != 0)' % type_name)
+        strlist.append('  {')
+        strlist.append('    current_alignment +=')
+        strlist.append('      rosidl_typesupport_fastrtps_cpp::get_serialized_size_flat_messages<')
+        strlist.append('      %s>(' % type_name)
+        strlist.append('      array_size, current_alignment);')
+        strlist.append('  } else {  // NOLINT(readability/braces)')
       strlist.append('  for (size_t index = 0; index < array_size; ++index) {')
       strlist.append('    current_alignment +=')
       strlist.append('      %s::typesupport_fastrtps_cpp::detail::get_serialized_size%s(' % (('::'.join(member.type.value_type.namespaces)), suffix))
       strlist.append('      ros_message.%s[index], current_alignment);' % (member.name))
       strlist.append('  }')
+      if suffix != '_key':
+        strlist.append('  }')
     strlist.append('}')
   else:
     if isinstance(member.type, AbstractGenericString):
