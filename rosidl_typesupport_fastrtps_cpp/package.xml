@@ -36,7 +36,9 @@
 
   <!-- Needed for headers in this package, or the headers it generates, and also needs to be linked in downstream packages -->
   <depend>fastcdr</depend>
+  <depend>rcutils</depend>
   <depend>rmw</depend>
+  <depend>rosidl_buffer</depend>
   <depend>rosidl_buffer_backend</depend>
   <depend>rosidl_runtime_c</depend>
 
@@ -52,7 +54,6 @@
   <test_depend>ament_lint_common</test_depend>
   <test_depend>osrf_testing_tools_cpp</test_depend>
   <test_depend>performance_test_fixture</test_depend>
-  <test_depend>rcutils</test_depend>
 
   <member_of_group>rosidl_typesupport_cpp_packages</member_of_group>
 
